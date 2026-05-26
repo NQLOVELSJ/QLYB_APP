@@ -1,0 +1,5 @@
+{
+  "_comment": "复制此文件为 config.json 并填入你的 API Keys（config.json 已被 .gitignore 排除，不会提交）",
+  "deepseekKey": "sk-your-deepseek-api-key",
+  "amapKey": "your-amap-web-service-key"
+}

@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: https://ssl.gstatic.com blob:; connect-src https://api.deepseek.com https://*.deepseek.com https://api.openai.com https://restapi.amap.com; media-src *;">
+<meta name="format-detection" content="telephone=no">
+<meta name="color-scheme" content="dark">
+<title>青鸾云步</title>
+<style>
+:root {
+  --bg: #0f0f14;
+  --card: #1a1a24;
+  --text: #e0e0e0;
+  --sub: #888;
+  --green: #00e676;
+  --yellow: #ffd740;
+  --orange: #ff9100;
+  --red: #ff1744;
+  --accent: #7c4dff;
+  --border: #2a2a3a;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+}
+
+#statusBar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--border);
+}
+#statusDot { width: 10px; height: 10px; border-radius: 50%; background: #666; margin-right: 8px; }
+#statusDot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+#statusDot.disconnected { background: var(--red); }
+#statusText { font-size: 13px; color: var(--sub); }
+#voiceToggle {
+  background: none; border: 1px solid var(--border); color: var(--text);
+  padding: 6px 14px; border-radius: 20px; font-size: 13px; cursor: pointer;
+}
+#voiceToggle.on { background: var(--accent); border-color: var(--accent); }
+
+#mainDisplay {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding: 12px;
+  transition: background 0.5s;
+}
+#distanceNum { font-size: 4rem; font-weight: 900; line-height: 1; letter-spacing: -2px; }
+#distanceUnit { font-size: 1.1rem; color: var(--sub); margin-top: 2px; }
+#directionTag {
+  font-size: 1.5rem; font-weight: 700; margin-top: 6px;
+  padding: 4px 20px; border-radius: 30px;
+}
+#levelBar {
+  width: 80%; max-width: 300px; height: 4px; border-radius: 2px;
+  background: #333; margin-top: 12px; overflow: hidden;
+}
+#levelFill { height: 100%; border-radius: 3px; transition: width 0.3s, background 0.3s; }
+
+#bottomPanel {
+  background: var(--card); border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; max-height: 45%;
+}
+#chatArea { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.chatMsg { max-width: 85%; padding: 10px 14px; border-radius: 16px; font-size: 15px; line-height: 1.5; word-break: break-word; }
+.chatMsg.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.chatMsg.ai { align-self: flex-start; background: #2a2a38; border-bottom-left-radius: 4px; }
+.chatMsg.system { align-self: center; background: transparent; color: var(--sub); font-size: 12px; }
+
+#inputRow { display: flex; padding: 10px 12px; gap: 8px; border-top: 1px solid var(--border); }
+#chatInput {
+  flex: 1; background: #252530; border: 1px solid var(--border); border-radius: 24px;
+  padding: 10px 18px; color: var(--text); font-size: 15px; outline: none;
+}
+#chatInput::placeholder { color: #555; }
+#sendBtn, #micBtn {
+  width: 44px; height: 44px; border-radius: 50%; border: none;
+  font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+#sendBtn { background: var(--accent); color: #fff; }
+#micBtn { background: #2a2a38; color: var(--text); }
+#micBtn.listening { background: var(--red); animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,23,68,0.4); } 50% { box-shadow: 0 0 0 14px rgba(255,23,68,0); } }
+
+#settingsOverlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+  align-items: center; justify-content: center; z-index: 100;
+}
+#settingsOverlay.show { display: flex; }
+#settingsBox {
+  background: var(--card); border-radius: 16px; padding: 20px; width: 90%; max-width: 360px;
+}
+#settingsBox h3 { margin-bottom: 12px; }
+#settingsBox label { font-size: 13px; color: var(--sub); display: block; margin: 8px 0 4px; }
+#settingsBox input, #settingsBox select {
+  width: 100%; padding: 10px; background: #252530; border: 1px solid var(--border);
+  border-radius: 8px; color: var(--text); font-size: 14px; margin-bottom: 8px;
+}
+#settingsBox button {
+  width: 100%; padding: 12px; background: var(--accent); color: #fff;
+  border: none; border-radius: 8px; font-size: 15px; cursor: pointer; margin-top: 8px;
+}
+
+/* 导航面板 */
+#navPanel {
+  display: none; background: #1a2a1a; border-top: 2px solid #2a4a2a;
+  padding: 12px 16px;
+}
+#navPanel.active { display: block; }
+#navDest { font-size: 14px; color: var(--sub); margin-bottom: 4px; }
+#navNextTurn { font-size: 1.4rem; font-weight: 700; color: #fff; margin: 6px 0; }
+#navDistance { font-size: 1.1rem; color: var(--green); margin-bottom: 4px; }
+#navStreet { font-size: 13px; color: var(--sub); margin-bottom: 8px; }
+#navStopBtn {
+  background: #333; color: #fff; border: none; padding: 8px 20px;
+  border-radius: 16px; font-size: 14px; cursor: pointer;
+}
+
+/* GPS 指示器 */
+#gpsDot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin: 0 6px 0 10px; background: #666; }
+#gpsDot.searching { background: var(--yellow); animation: pulse 1.5s infinite; }
+#gpsDot.fixed { background: var(--green); }
+#gpsDot.none { background: var(--red); }
+#gpsText { font-size: 12px; color: var(--sub); }
+
+/* 导航表单 */
+#navDestInput {
+  width: 100%; padding: 10px; background: #252530; border: 1px solid var(--border);
+  border-radius: 8px; color: var(--text); font-size: 14px; margin-bottom: 8px;
+}
+</style>
+</head>
+<body>
+
+<div id="statusBar">
+  <div style="display:flex;align-items:center;">
+    <div id="statusDot"></div>
+    <span id="gpsDot"></span><span id="gpsText">定位</span>
+    <span id="statusText">等待连接...</span>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <button id="callModeBtn" style="background:none;border:1px solid var(--border);color:var(--text);padding:6px 14px;border-radius:20px;font-size:13px;cursor:pointer;" onclick="toggleCallMode()">通话</button>
+    <button id="voiceToggle" class="on" onclick="toggleVoice()">语音开</button>
+    <button id="settingsBtn" style="background:none;border:none;font-size:20px;cursor:pointer;" onclick="toggleSettings()">⚙️</button>
+  </div>
+</div>
+
+<div id="mainDisplay">
+  <div id="distanceNum">--</div>
+  <div id="distanceUnit">厘米</div>
+  <div id="directionTag"></div>
+  <div id="levelBar"><div id="levelFill" style="width:0%"></div></div>
+</div>
+
+<div id="navPanel">
+  <div id="navDest"></div>
+  <div id="navNextTurn">准备导航...</div>
+  <div id="navDistance"></div>
+  <div id="navStreet"></div>
+  <button id="navStopBtn" onclick="stopNavigation()">停止导航</button>
+</div>
+
+<div id="bottomPanel">
+  <div id="chatArea">
+    <div class="chatMsg system">青鸾云步 AI 助手已就绪</div>
+  </div>
+  <div id="inputRow">
+    <button id="micBtn" onclick="startListening()">🎤</button>
+    <input id="chatInput" type="text" placeholder="输入问题或点击麦克风..." autocomplete="off">
+    <button id="sendBtn" onclick="sendMessage()">➤</button>
+  </div>
+</div>
+
+<div id="settingsOverlay">
+  <div id="settingsBox">
+    <h3>AI 设置</h3>
+    <label>API 端点</label>
+    <input id="apiEndpoint" value="https://api.deepseek.com/chat/completions">
+    <label>API Key</label>
+    <input id="apiKey" type="password" value="" placeholder="输入 DeepSeek API Key">
+    <label>模型</label>
+    <select id="apiModel">
+      <option value="deepseek-v4-flash">DeepSeek V4 Flash</option>
+      <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+    </select>
+    <label>语音语速</label>
+    <input id="speechRate" type="range" min="0.5" max="2.0" step="0.1" value="1.2">
+    <span style="font-size:12px;color:var(--sub);">当前: <span id="rateVal">1.2</span></span>
+    <h3 style="margin-top:16px;">高德地图导航</h3>
+    <label>高德 Web服务 API Key</label>
+    <input id="amapApiKey" type="password" value="" placeholder="输入高德 Key 后点击测试">
+    <button style="background:#444;margin-bottom:4px;" onclick="testAmapKey()">测试 Key</button>
+    <span id="amapKeyStatus" style="font-size:12px;color:var(--sub);"></span>
+    <label>目的地</label>
+    <div style="display:flex;gap:6px;">
+      <input id="navDestInput" type="text" placeholder="输入目的地地址或名称" style="flex:1;">
+      <button onclick="quickNavigate()" style="width:auto;padding:10px 16px;margin-top:0;">导航</button>
+    </div>
+    <h3 style="margin-top:16px;">语音识别 (Vosk 离线)</h3>
+    <div id="voskStatus" style="font-size:13px;color:var(--sub);margin-bottom:8px;">检查中...</div>
+    <button id="voskDownloadBtn" onclick="downloadVoskModel()" style="background:#444;display:none;">下载中文模型 (42MB)</button>
+    <button onclick="saveSettings()">保存设置</button>
+    <button style="background:#444;margin-top:4px;" onclick="toggleSettings()">取消</button>
+  </div>
+</div>
+
+<script>
+// ==================== 全局状态 ====================
+const STATE = {
+  bleDevice: null,
+  connected: false,
+  voiceEnabled: true,
+  robotData: {
+    distance: 0, direction: 'none', direction_cn: '',
+    status: 'Clear', level: 'safe', level_cn: '安全',
+    emergency: false, turning: false, turn_dir: '',
+    angle: 90, x_pixel: 120, y_pixel: 0
+  },
+  lastObstacle: false,
+  lastAnnounceTime: 0,
+  safeAnnounced: true,
+  listening: false,
+  recognition: null,
+  isCordova: false,
+  ttsNative: false,
+  sttNative: false,
+};
+
+// ==================== 导航状态 ====================
+const AMAP_CONFIG = { key: '', baseUrl: 'https://restapi.amap.com' };
+const NAV_STATE = {
+  tracking: false, watchId: null,
+  currentPosition: { lat: 0, lng: 0, accuracy: 0 },
+  currentAddress: '',
+  destination: { lat: 0, lng: 0, name: '' },
+  route: null, activeStepIndex: 0,
+  navigating: false,
+  lastNavAnnounce: {},
+  offRouteCount: 0,
+  lastNavSpeakTime: 0,
+  lastEmergencyTime: 0,
+};
+
+const $ = id => document.getElementById(id);
+
+// ==================== 平台检测 ====================
+function detectPlatform() {
+  return new Promise(resolve => {
+    if (typeof cordova === 'undefined') {
+      STATE.isCordova = false;
+      addChat('system', '浏览器模式：使用 Web Speech API');
+      resolve();
+      return;
+    }
+    document.addEventListener('deviceready', () => {
+      STATE.isCordova = true;
+      STATE.ttsNative = typeof TTS !== 'undefined';
+      STATE.sttNative = !!(cordova.plugins && cordova.plugins.SpeechToText);
+      if (STATE.ttsNative) addChat('system', 'Android 原生中文语音引擎就绪');
+      // 初始化 Vosk 离线语音识别
+      if (STATE.sttNative) {
+        initVosk();
+      } else {
+        addChat('system', 'Vosk 插件未加载，语音识别不可用');
+        $('voskStatus').textContent = '插件不可用';
+      }
+      resolve();
+    }, false);
+    setTimeout(() => {
+      if (!STATE.isCordova) { addChat('system', '浏览器模式'); resolve(); }
+    }, 3000);
+  });
+}
+
+// ==================== TTS 语音合成 ====================
+function speak(text, rate) {
+  if (!STATE.voiceEnabled) return;
+
+  // 先停止 Vosk 识别器，避免录到 TTS 播报声音
+  ttsSpeaking = true;
+  if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+  if (STATE.sttNative && STATE.listening && cordova.plugins.SpeechToText) {
+    cordova.plugins.SpeechToText.stop(() => {}, () => {});
+  }
+
+  const r = rate || 1.1;
+  // 中文语速约 4字/秒，加 1.5 秒缓冲确保 TTS 完全播完
+  const duration = Math.max(1000, (text.length / (r * 4)) * 1000 + 1500);
+
+  if (STATE.ttsNative && typeof TTS !== 'undefined') {
+    try {
+      const result = TTS.speak({
+        text: text,
+        locale: 'zh-CN',
+        rate: r
+      });
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => speakWeb(text, rate));
+      }
+    } catch(e) {
+      speakWeb(text, rate);
+    }
+  } else {
+    speakWeb(text, rate);
+  }
+
+  // 播报完毕后恢复识别
+  resumeTimer = setTimeout(() => {
+    ttsSpeaking = false;
+    resumeTimer = null;
+    resumeVosk();
+  }, duration);
+}
+
+function speakWeb(text, rate) {
+  const ss = window.speechSynthesis;
+  if (!ss) { beepAlert(STATE.robotData.direction, STATE.robotData.level); return; }
+  try { ss.cancel(); } catch(e) {}
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'zh-CN';
+  u.rate = rate || 1.2;
+  u.pitch = 1.0;
+  u.volume = 1.0;
+  const voices = ss.getVoices();
+  const zh = voices.find(v => v.lang.includes('zh')) || voices.find(v => v.lang === 'zh-CN');
+  if (zh) u.voice = zh;
+  ss.speak(u);
+}
+
+function cancelSpeech() {
+  if (STATE.ttsNative && typeof TTS !== 'undefined') TTS.stop();
+  try { window.speechSynthesis.cancel(); } catch(e) {}
+}
+
+// ==================== STT 语音识别 (Vosk 离线) ====================
+let voskReady = false;
+let voskDownloading = false;
+let voiceCallMode = false;
+let voskPartialText = '';
+let lastRecognizedText = '';
+let ttsSpeaking = false;
+let resumeTimer = null;
+
+// 初始化 Vosk 离线语音识别
+function initVosk() {
+    const stt = cordova.plugins && cordova.plugins.SpeechToText;
+    if (!stt) {
+        addChat('system', 'Vosk 插件未加载');
+        $('voskStatus').textContent = '插件不可用';
+        return;
+    }
+
+    // 先检查是否已启用（可能上次已加载模型）
+    $('voskStatus').textContent = '正在检查引擎...';
+    stt.isEnable(
+        enabled => {
+            if (enabled) {
+                voskReady = true;
+                $('voskStatus').textContent = 'Vosk 中文识别已就绪';
+                $('voskDownloadBtn').style.display = 'none';
+                addChat('system', '离线语音识别已就绪');
+            } else {
+                // 模型已嵌入 APK，首次启用会自动复制到存储
+                $('voskStatus').textContent = '正在复制模型...';
+                addChat('system', '[Vosk] 正在从 APK 复制模型到本地存储（约66MB）...');
+                stt.enable(
+                    () => {
+                        voskReady = true;
+                        $('voskStatus').textContent = 'Vosk 中文识别已就绪';
+                        $('voskDownloadBtn').style.display = 'none';
+                        addChat('system', '[Vosk] 引擎启动成功，离线语音识别已就绪');
+                    },
+                    err => {
+                        // 显示 Java 端的原始错误信息
+                        const errMsg = typeof err === 'string' ? err :
+                                       (err && err.message) ? err.message :
+                                       JSON.stringify(err);
+                        $('voskStatus').textContent = '启动失败';
+                        $('voskDownloadBtn').style.display = 'block';
+                        addChat('system', '[Vosk 错误] ' + errMsg);
+                    },
+                    'cn'
+                );
+            }
+        },
+        err => {
+            const errMsg = typeof err === 'string' ? err :
+                           (err && err.message) ? err.message :
+                           JSON.stringify(err);
+            $('voskStatus').textContent = '检查失败';
+            addChat('system', '[Vosk isEnable 错误] ' + errMsg);
+        }
+    );
+}
+
+// 下载中文语音模型
+function downloadVoskModel() {
+    const stt = cordova.plugins && cordova.plugins.SpeechToText;
+    if (!stt || voskDownloading) return;
+
+    voskDownloading = true;
+    const btn = $('voskDownloadBtn');
+    btn.textContent = '下载中...';
+    btn.disabled = true;
+    $('voskStatus').textContent = '正在下载中文语音模型...';
+    addChat('system', '开始下载中文语音模型（约42MB），请耐心等待...');
+
+    stt.download(
+        result => {
+            if (result && result.action === 'download') {
+                const r = result.result;
+                if (r === 'start') {
+                    $('voskStatus').textContent = '正在下载...';
+                } else if (r === 'vosk_model_extraction_start') {
+                    $('voskStatus').textContent = '正在解压模型...';
+                    btn.textContent = '正在解压...';
+                } else if (r === 'vosk_model_save') {
+                    $('voskStatus').textContent = '模型下载完成，正在初始化...';
+                    btn.style.display = 'none';
+                    voskDownloading = false;
+                    addChat('system', '模型下载完成，正在启动识别引擎...');
+                    // 启用 Vosk
+                    stt.enable(
+                        () => {
+                            voskReady = true;
+                            $('voskStatus').textContent = 'Vosk 中文识别已就绪';
+                            addChat('system', '离线语音识别已就绪，可以点击麦克风使用');
+                        },
+                        err => {
+                            $('voskStatus').textContent = '启用失败: ' + JSON.stringify(err);
+                            addChat('system', '模型加载失败，请重试');
+                        },
+                        'cn'
+                    );
+                } else if (r === 'vosk_model_download_err' || r === 'vosk_model_extraction_error') {
+                    voskDownloading = false;
+                    btn.textContent = '下载失败，点击重试';
+                    btn.disabled = false;
+                    $('voskStatus').textContent = '下载失败，请重试';
+                    addChat('system', '模型下载失败，请检查网络后重试');
+                }
+            }
+        },
+        err => {
+            voskDownloading = false;
+            btn.textContent = '下载失败，点击重试';
+            btn.disabled = false;
+            $('voskStatus').textContent = '下载失败: ' + JSON.stringify(err);
+            addChat('system', '模型下载失败: ' + JSON.stringify(err));
+        },
+        'cn'
+    );
+}
+
+// 识别结果处理器（模块级，供 speak() 恢复时复用）
+function voskHandleResult(result) {
+    if (!STATE.listening) return;
+    if (ttsSpeaking) return; // TTS 播报期间忽略
+
+    const stt = cordova.plugins.SpeechToText;
+
+    if (result.parcial !== undefined) {
+        voskPartialText = result.parcial;
+    } else if (result.texto !== undefined) {
+        const text = result.texto.trim();
+        if (text && text !== lastRecognizedText) {
+            lastRecognizedText = text;
+            $('chatInput').value = text;
+            sendMessage(text);
+        }
+        if (!voiceCallMode) {
+            voskPartialText = '';
+            STATE.listening = false;
+            $('micBtn').classList.remove('listening');
+            $('micBtn').textContent = '🎤';
+            stt.stop(() => {}, () => {});
+        } else if (text) {
+            // 通话模式：重启识别器清空 Vosk 缓冲区
+            stt.stop(
+                () => {
+                    if (STATE.listening) stt.start(voskHandleResult, voskHandleError, 'cn');
+                },
+                () => {}
+            );
+        }
+    } else if (result.result === 'stop') {
+        STATE.listening = false;
+        $('micBtn').classList.remove('listening');
+        $('micBtn').textContent = '🎤';
+    }
+}
+
+function voskHandleError(err) {
+    STATE.listening = false;
+    $('micBtn').classList.remove('listening');
+    $('micBtn').textContent = '🎤';
+    const errMsg = typeof err === 'string' ? err :
+                   (err && err.message) ? err.message :
+                   JSON.stringify(err);
+    addChat('system', '[Vosk start 错误] ' + errMsg);
+}
+
+// 恢复识别（供 speak 播报完成后调用）
+function resumeVosk() {
+    if (!voiceCallMode || !STATE.sttNative) return;
+    const stt = cordova.plugins.SpeechToText;
+    STATE.listening = true;
+    $('micBtn').classList.add('listening');
+    $('micBtn').textContent = '🔴';
+    voskPartialText = '';
+    lastRecognizedText = '';
+    stt.start(voskHandleResult, voskHandleError, 'cn');
+}
+
+// 开始/停止语音识别
+function startListening() {
+    if (!voskReady) {
+        addChat('system', '[Vosk] 识别引擎未就绪 (voskReady=' + voskReady + ', sttNative=' + STATE.sttNative + ')，请在设置中检查状态');
+        return;
+    }
+
+    const stt = cordova.plugins.SpeechToText;
+
+    if (!STATE.listening) {
+        STATE.listening = true;
+        $('micBtn').classList.add('listening');
+        $('micBtn').textContent = '🔴';
+        voskPartialText = '';
+        lastRecognizedText = '';
+
+        stt.start(voskHandleResult, voskHandleError, 'cn');
+
+        addChat('system', voiceCallMode ? '通话中，请说话...' : '正在聆听...');
+    } else {
+        STATE.listening = false;
+        $('micBtn').classList.remove('listening');
+        $('micBtn').textContent = '🎤';
+        stt.stop(
+            () => {},
+            err => addChat('system', '停止识别失败: ' + JSON.stringify(err))
+        );
+
+        if (voskPartialText && !voiceCallMode) {
+            const text = voskPartialText.trim();
+            if (text) {
+                $('chatInput').value = text;
+                sendMessage(text);
+            }
+        }
+        voskPartialText = '';
+    }
+}
+
+// ==================== Web Audio 提示音 ====================
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+function playBeep(freq, durationMs, pan) {
+  try {
+    const ctx = getAudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = pan || 0;
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durationMs / 1000);
+    osc.connect(panner); panner.connect(gain); gain.connect(ctx.destination);
+    osc.start(now); osc.stop(now + durationMs / 1000 + 0.05);
+  } catch(e) {}
+}
+
+function playBeepPattern(freqL, freqR, beepMs, gapMs, count) {
+  let delay = 0;
+  for (let i = 0; i < count; i++) {
+    let pan = 0, freq = 600;
+    if (freqL > 0 && freqR > 0) { pan = 0; freq = freqL; }
+    else if (freqL > 0) { pan = -0.6; freq = freqL; }
+    else if (freqR > 0) { pan = 0.6; freq = freqR; }
+    setTimeout(() => playBeep(freq, beepMs, pan), delay);
+    delay += beepMs + gapMs;
+  }
+}
+
+function beepAlert(direction, level) {
+  let freqL = 0, freqR = 0, beepMs = 80, gapMs = 60, count = 2;
+  switch(direction) {
+    case 'left':  freqL = 800; freqR = 0; count = 3; break;
+    case 'right': freqL = 0; freqR = 800; count = 3; break;
+    case 'center': freqL = 600; freqR = 600; break;
+  }
+  if (level === 'danger') { freqL = freqR = 1000; beepMs = 50; gapMs = 50; count = 5; }
+  else if (level === 'warning') { beepMs = 70; gapMs = 50; count = 3; }
+  playBeepPattern(freqL, freqR, beepMs, gapMs, count);
+}
+
+// ==================== BLE 蓝牙连接 ====================
+const BLE_SERVICE_UUID = '12345678-1234-1234-1234-123456789abc';
+const BLE_CHAR_UUID     = '87654321-4321-4321-4321-cba987654321';
+
+function connectBLE() {
+  if (!STATE.isCordova || typeof ble === 'undefined') {
+    $('statusText').textContent = 'BLE 不可用（仅APP支持）';
+    return;
+  }
+
+  ble.isEnabled(
+    () => startBLEScan(),
+    () => {
+      $('statusText').textContent = '请打开蓝牙';
+      addChat('system', '请打开手机蓝牙后重启APP，或点击下方按钮');
+      // 提示用户打开蓝牙
+      ble.showBluetoothSettings();
+    }
+  );
+}
+
+function startBLEScan() {
+  $('statusText').textContent = '扫描中...';
+  $('statusDot').className = '';
+  addChat('system', '正在搜索 GuideRobot...');
+
+  ble.startScan(
+    [],
+    device => {
+      if (device.name === 'GuideRobot' || (device.name && device.name.includes('Guide'))) {
+        ble.stopScan(() => {}, () => {});
+        addChat('system', '找到 GuideRobot，正在连接...');
+        connectBLEDevice(device.id);
+      }
+    },
+    err => {
+      $('statusText').textContent = '扫描失败，重试中...';
+      setTimeout(startBLEScan, 3000);
+    }
+  );
+
+  // 10秒扫描超时，重试
+  setTimeout(() => {
+    if (!STATE.connected) {
+      ble.stopScan(() => {}, () => {});
+      if (!STATE.connected) {
+        $('statusText').textContent = '未找到设备，重试中...';
+        setTimeout(startBLEScan, 3000);
+      }
+    }
+  }, 10000);
+}
+
+function connectBLEDevice(deviceId) {
+  ble.connect(
+    deviceId,
+    () => {
+      STATE.connected = true;
+      STATE.bleDevice = deviceId;
+      $('statusDot').className = 'connected';
+      $('statusText').textContent = 'BLE 已连接';
+      $('distanceNum').textContent = '--';
+      addChat('system', '已连接到机器人 (BLE)');
+
+      // 使用轮询模式（每1秒读一次特征值），绕过 CCCD 兼容问题
+      addChat('system', '启动轮询读取...');
+      startPolling(deviceId);
+    },
+    () => {
+      $('statusDot').className = 'disconnected';
+      $('statusText').textContent = '断开，3秒后重连...';
+      STATE.connected = false;
+      pollingActive = false;
+      if (pollingTimer) { clearTimeout(pollingTimer); pollingTimer = null; }
+      setTimeout(startBLEScan, 3000);
+    }
+  );
+}
+
+// 轮询读取特征值（绕过 CCCD 兼容问题）
+let pollingTimer = null;
+let pollingActive = false;
+
+function startPolling(deviceId) {
+  if (pollingActive) return;
+  pollingActive = true;
+  addChat('system', '轮询模式已启动（200ms间隔）');
+
+  let readTimeout = null;
+
+  function poll() {
+    if (!STATE.connected || !pollingActive) {
+      if (readTimeout) { clearTimeout(readTimeout); readTimeout = null; }
+      return;
+    }
+
+    let completed = false;
+
+    // 自定义超时：3秒内读操作必须完成，否则重试
+    readTimeout = setTimeout(() => {
+      if (!completed) {
+        console.log('[BLE] Read timeout, retrying...');
+        completed = true;
+        pollingTimer = setTimeout(poll, 500);
+      }
+    }, 3000);
+
+    ble.read(deviceId, BLE_SERVICE_UUID, BLE_CHAR_UUID,
+      data => {
+        if (completed) return;
+        completed = true;
+        if (readTimeout) { clearTimeout(readTimeout); readTimeout = null; }
+
+        try {
+          let buf;
+          if (data instanceof ArrayBuffer) {
+            buf = data;
+          } else if (data.buffer) {
+            buf = data.buffer;
+          } else if (data.constructor === Uint8Array) {
+            buf = data.buffer;
+          } else if (data && data.forEach) {
+            buf = new Uint8Array(data).buffer;
+          } else {
+            // 可能是纯字符串或 JSON 对象
+            if (typeof data === 'string') {
+              const parsed = JSON.parse(data);
+              STATE.robotData = { ...STATE.robotData, ...parsed };
+            } else if (typeof data === 'object' && data.distance !== undefined) {
+              STATE.robotData = { ...STATE.robotData, ...data };
+            } else {
+              console.log('[BLE] Read unexpected format:', typeof data, data);
+            }
+            updateDisplay();
+            checkAnnounce();
+            pollingTimer = setTimeout(poll, 200);
+            return;
+          }
+          const uint8 = new Uint8Array(buf);
+          const jsonStr = new TextDecoder('utf-8').decode(uint8);
+          console.log('[BLE] Read OK:', jsonStr.substring(0, 60));
+          const parsed = JSON.parse(jsonStr);
+          STATE.robotData = { ...STATE.robotData, ...parsed };
+          updateDisplay();
+          checkAnnounce();
+        } catch(ex) {
+          console.error('[BLE] Read parse error:', ex.message);
+        }
+        pollingTimer = setTimeout(poll, 1000);
+      },
+      err => {
+        if (completed) return;
+        completed = true;
+        if (readTimeout) { clearTimeout(readTimeout); readTimeout = null; }
+        console.error('[BLE] Read error:', JSON.stringify(err));
+        pollingTimer = setTimeout(poll, 500);
+      }
+    );
+  }
+
+  poll();
+}
+
+// ==================== 显示更新 ====================
+function updateDisplay() {
+  const d = STATE.robotData;
+  const hasObs = d.status === 'Obstacle';
+
+  $('distanceNum').textContent = d.distance > 0 ? d.distance.toFixed(1) : '--';
+
+  if (hasObs && d.direction_cn) {
+    $('directionTag').textContent = d.direction_cn;
+    $('directionTag').style.display = 'block';
+  } else {
+    $('directionTag').style.display = 'none';
+  }
+
+  let bg, fillColor, fillPct;
+  switch(d.level) {
+    case 'danger':  bg = '#1a0000'; fillColor = 'var(--red)';    fillPct = 100; break;
+    case 'warning': bg = '#1a0f00'; fillColor = 'var(--orange)'; fillPct = 65;  break;
+    case 'caution': bg = '#1a1a00'; fillColor = 'var(--yellow)'; fillPct = 35;  break;
+    default:        bg = '#0a1a0a'; fillColor = 'var(--green)';  fillPct = 10;  break;
+  }
+  $('mainDisplay').style.background = bg;
+  $('levelFill').style.width = fillPct + '%';
+  $('levelFill').style.background = fillColor;
+  $('distanceNum').style.color = hasObs ? fillColor : 'var(--text)';
+}
+
+// ==================== 语音播报 ====================
+function speakAlert() {
+  const d = STATE.robotData;
+  const dist = Math.round(d.distance);
+  const distM = (dist / 100).toFixed(1);
+
+  let msg;
+  if (dist < 100) {
+    msg = d.direction_cn + dist + '厘米处有障碍物';
+  } else {
+    msg = d.direction_cn + distM + '米处有障碍物';
+  }
+  if (d.level === 'danger') msg = '小心！' + msg;
+  else if (d.level === 'warning') msg = '注意，' + msg;
+
+  const rate = d.level === 'danger' ? 1.3 : d.level === 'warning' ? 1.2 : 1.1;
+  if (d.level === 'danger' || d.level === 'warning') NAV_STATE.lastEmergencyTime = Date.now();
+  beepAlert(d.direction, d.level);
+  setTimeout(() => speak(msg, rate), 400);
+}
+
+let lastTurning = false;
+
+function checkAnnounce() {
+  const d = STATE.robotData;
+  const hasObs = d.status === 'Obstacle';
+  const now = Date.now();
+
+  // 转弯时立即触发蜂鸣（不等待间隔）
+  if (d.emergency && d.turning) {
+    if (!lastTurning) {
+      // 刚检测到转弯 → 立刻蜂鸣
+      const dirCN = d.turn_dir === 'left' ? '左转' : '右转';
+      NAV_STATE.lastEmergencyTime = Date.now();
+      playBeepPattern(1200, 1200, 60, 40, 4);
+      setTimeout(() => speak('危险！紧急避障，准备' + dirCN, 1.3), 200);
+    } else if (now - STATE.lastAnnounceTime > 2000) {
+      // 持续转弯中，每2秒重复提醒
+      STATE.lastAnnounceTime = now;
+      playBeepPattern(1000, 1000, 70, 50, 2);
+    }
+    lastTurning = true;
+    STATE.lastObstacle = true;
+    STATE.safeAnnounced = false;
+    return;
+  }
+  lastTurning = false;
+
+  if (!hasObs) {
+    if (STATE.lastObstacle && !STATE.safeAnnounced && now - STATE.lastAnnounceTime > 2500) {
+      STATE.lastAnnounceTime = now;
+      STATE.safeAnnounced = true;
+      playBeep(440, 150, 0);
+      setTimeout(() => speak('前方已安全，可以继续前进', 1.1), 200);
+    }
+    STATE.lastObstacle = false;
+    return;
+  }
+
+  STATE.lastObstacle = true;
+  STATE.safeAnnounced = false;
+
+  let interval;
+  switch(d.level) {
+    case 'danger':  interval = 1500; break;
+    case 'warning': interval = 2500; break;
+    case 'caution': interval = 4000; break;
+    default:        interval = 5000; break;
+  }
+
+  if (now - STATE.lastAnnounceTime < interval) return;
+  STATE.lastAnnounceTime = now;
+  speakAlert();
+}
+
+function toggleVoice() {
+  STATE.voiceEnabled = !STATE.voiceEnabled;
+  const btn = $('voiceToggle');
+  if (STATE.voiceEnabled) {
+    btn.className = 'on'; btn.textContent = '语音开';
+  } else {
+    btn.className = ''; btn.textContent = '语音关';
+    cancelSpeech();
+  }
+}
+
+function toggleCallMode() {
+  voiceCallMode = !voiceCallMode;
+  const btn = $('callModeBtn');
+  if (voiceCallMode) {
+    btn.style.background = '#00c853';
+    btn.style.borderColor = '#00c853';
+    btn.style.color = '#000';
+    btn.textContent = '通话中';
+    addChat('system', '语音通话模式已开启，请说话...');
+    if (!STATE.listening) startListening();
+  } else {
+    btn.style.background = 'none';
+    btn.style.borderColor = 'var(--border)';
+    btn.style.color = 'var(--text)';
+    btn.textContent = '通话';
+    if (STATE.listening) startListening(); // 停止识别
+    addChat('system', '语音通话模式已关闭');
+  }
+}
+
+// ==================== 高德地图导航 ====================
+
+// --- GPS 定位 ---
+function startGPSTracking() {
+  if (NAV_STATE.tracking) return;
+  if (!navigator.geolocation) {
+    $('gpsText').textContent = 'GPS不可用';
+    $('gpsDot').className = 'none';
+    return;
+  }
+  $('gpsDot').className = 'searching';
+  $('gpsText').textContent = '定位中';
+  NAV_STATE.tracking = true;
+  NAV_STATE.watchId = navigator.geolocation.watchPosition(
+    pos => {
+      NAV_STATE.currentPosition = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        heading: pos.coords.heading,
+        speed: pos.coords.speed,
+      };
+      $('gpsDot').className = 'fixed';
+      $('gpsText').textContent = NAV_STATE.currentAddress ? NAV_STATE.currentAddress.substring(0, 8) : '已定位';
+      if (NAV_STATE.navigating) checkNavigationProgress();
+    },
+    err => {
+      $('gpsDot').className = 'none';
+      if (err.code === 1) {
+        $('gpsText').textContent = '定位权限未授权';
+        if (NAV_STATE.navigating) navSpeak('需要位置权限才能导航，请在系统设置中开启定位权限', 'high');
+      } else if (err.code === 2) {
+        $('gpsText').textContent = '请开启GPS';
+        if (NAV_STATE.navigating) navSpeak('请打开手机定位服务', 'high');
+      } else {
+        $('gpsText').textContent = '定位超时';
+      }
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+  );
+  // 每15秒做一次逆地理编码获取街道名
+  setInterval(() => {
+    if (NAV_STATE.currentPosition.lat !== 0) reverseGeocodeCurrent();
+  }, 15000);
+}
+
+function stopGPSTracking() {
+  if (NAV_STATE.watchId && navigator.geolocation) {
+    navigator.geolocation.clearWatch(NAV_STATE.watchId);
+  }
+  NAV_STATE.tracking = false;
+  NAV_STATE.watchId = null;
+  $('gpsDot').className = '';
+  $('gpsText').textContent = '定位';
+}
+
+// --- 高德 API 封装 ---
+async function amapApi(path, params) {
+  if (!AMAP_CONFIG.key) throw new Error('请先设置高德地图 API Key');
+  params.key = AMAP_CONFIG.key;
+  const qs = Object.entries(params).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
+  const url = AMAP_CONFIG.baseUrl + path + '?' + qs;
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error('高德服务不可用 (HTTP ' + resp.status + ')');
+  const data = await resp.json();
+  if (data.status !== '1') throw new Error('[' + path + '] ' + (data.info || '未知错误'));
+  return data;
+}
+
+async function geocodeAddress(address, city) {
+  const params = { address: address };
+  if (city) params.city = city;
+  const data = await amapApi('/v3/geocode/geo', params);
+  if (!data.geocodes || data.geocodes.length === 0) throw new Error('未找到该地址');
+  // 高德返回 "经度,纬度" 格式
+  const loc = data.geocodes[0].location.split(',');
+  return { lng: parseFloat(loc[0]), lat: parseFloat(loc[1]), address: data.geocodes[0].formatted_address };
+}
+
+async function reverseGeocode(lat, lng) {
+  const data = await amapApi('/v3/geocode/regeo', { location: lng + ',' + lat, coordsys: 'gps', extensions: 'base' });
+  if (!data.regeocode) return '未知位置';
+  const addr = data.regeocode.formatted_address || '';
+  const street = data.regeocode.addressComponent ? data.regeocode.addressComponent.streetNumber || addr : addr;
+  return addr;
+}
+
+async function reverseGeocodeCurrent() {
+  const pos = NAV_STATE.currentPosition;
+  if (pos.lat === 0) return;
+  try {
+    const addr = await reverseGeocode(pos.lat, pos.lng);
+    NAV_STATE.currentAddress = addr;
+    $('gpsText').textContent = addr.length > 10 ? addr.substring(addr.length - 8) : addr;
+  } catch(e) {}
+}
+
+async function searchPOI(keywords, lat, lng) {
+  const params = { keywords: keywords, offset: 5 };
+  if (lat && lng) params.location = lng + ',' + lat;
+  const data = await amapApi('/v3/place/text', params);
+  if (!data.pois || data.pois.length === 0) throw new Error('未找到相关地点');
+  const poi = data.pois[0];
+  const loc = poi.location.split(',');
+  // 高德返回 "经度,纬度" 格式
+  return { lng: parseFloat(loc[0]), lat: parseFloat(loc[1]), name: poi.name, address: poi.address };
+}
+
+async function planWalkingRoute(fromLat, fromLng, toLat, toLng) {
+  const data = await amapApi('/v3/direction/walking', {
+    origin: fromLng + ',' + fromLat,
+    destination: toLng + ',' + toLat,
+    coordsys: 'gps',
+  });
+  if (!data.route || !data.route.paths || data.route.paths.length === 0) {
+    throw new Error('未找到步行路线，请尝试其他目的地');
+  }
+  return data.route.paths[0];
+}
+
+// --- 导航引擎 ---
+function haversineDist(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2) ** 2 + Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) * Math.sin(dLng/2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function startNavigation(destLat, destLng, destName) {
+  const pos = NAV_STATE.currentPosition;
+  if (pos.lat === 0) {
+    navSpeak('尚未获取定位，请走到开阔地带', 'high');
+    return;
+  }
+  try {
+    addChat('system', '正在规划步行路线到 ' + destName + '...');
+    const route = await planWalkingRoute(pos.lat, pos.lng, destLat, destLng);
+    NAV_STATE.route = route;
+    NAV_STATE.activeStepIndex = 0;
+    NAV_STATE.destination = { lat: destLat, lng: destLng, name: destName };
+    NAV_STATE.navigating = true;
+    NAV_STATE.lastNavAnnounce = {};
+    NAV_STATE.offRouteCount = 0;
+    $('navPanel').classList.add('active');
+    $('navDest').textContent = '目的地：' + destName;
+    const totalDist = Math.round(route.distance);
+    const totalMin = Math.round(parseInt(route.duration) / 60);
+    const firstStep = route.steps[0];
+    $('navNextTurn').textContent = firstStep ? firstStep.instruction : '开始步行';
+    $('navDistance').textContent = '全程约' + totalDist + '米，约' + totalMin + '分钟';
+    navSpeak('开始导航，前往' + destName + '，全程约' + totalDist + '米，预计' + totalMin + '分钟', 'high');
+    setTimeout(() => {
+      if (firstStep) navSpeak(firstStep.instruction, 'medium');
+    }, 3000);
+  } catch(e) {
+    addChat('system', '导航规划失败: ' + e.message);
+    navSpeak('导航规划失败：' + e.message, 'high');
+  }
+}
+
+function stopNavigation() {
+  NAV_STATE.navigating = false;
+  NAV_STATE.route = null;
+  $('navPanel').classList.remove('active');
+  navSpeak('导航已结束', 'high');
+}
+
+function checkNavigationProgress() {
+  if (!NAV_STATE.navigating || !NAV_STATE.route) return;
+  const pos = NAV_STATE.currentPosition;
+  const steps = NAV_STATE.route.steps;
+  const idx = NAV_STATE.activeStepIndex;
+  if (idx >= steps.length) return;
+
+  const step = steps[idx];
+  // 每步的目标点是该步终点（取 polyline 最后一段坐标）
+  let stepLat, stepLng;
+  const pl = step.polyline.split(';');
+  if (pl.length > 0) {
+    const lastPt = pl[pl.length - 1].split(',');
+    stepLng = parseFloat(lastPt[0]);
+    stepLat = parseFloat(lastPt[1]);
+  } else {
+    return;
+  }
+
+  const distToTurn = haversineDist(pos.lat, pos.lng, stepLat, stepLng);
+  // 到目的地的总距离（最近几步累积）
+  let remainingDist = 0;
+  for (let i = idx; i < steps.length; i++) {
+    remainingDist += parseInt(steps[i].distance) || 0;
+  }
+
+  // 更新UI
+  $('navNextTurn').textContent = step.instruction;
+  $('navDistance').textContent = '剩余约' + remainingDist + '米，下步' + Math.round(distToTurn) + '米';
+  if (NAV_STATE.currentAddress) $('navStreet').textContent = '当前: ' + NAV_STATE.currentAddress;
+
+  const now = Date.now();
+  const stepKey = 'step_' + idx;
+
+  if (distToTurn < 30) {
+    // 接近转弯点
+    if (!NAV_STATE.lastNavAnnounce[stepKey] || now - NAV_STATE.lastNavAnnounce[stepKey] > 10000) {
+      navSpeak(step.instruction, 'high');
+      NAV_STATE.lastNavAnnounce[stepKey] = now;
+    }
+    // 非常接近，进入下一步
+    if (distToTurn < 10) {
+      NAV_STATE.activeStepIndex++;
+      NAV_STATE.lastNavAnnounce = {};
+      if (NAV_STATE.activeStepIndex >= steps.length) {
+        navSpeak('您已到达' + NAV_STATE.destination.name, 'high');
+        setTimeout(() => stopNavigation(), 3000);
+      } else {
+        navSpeak(steps[NAV_STATE.activeStepIndex].instruction, 'medium');
+      }
+    }
+  } else if (distToTurn < 100) {
+    if (!NAV_STATE.lastNavAnnounce[stepKey]) {
+      navSpeak('前方' + Math.round(distToTurn) + '米，' + step.instruction, 'medium');
+      NAV_STATE.lastNavAnnounce[stepKey] = now;
+    }
+  } else if (distToTurn > 200 && now - (NAV_STATE.lastNavAnnounce['silence'] || 0) > 30000) {
+    // 超过200米，每30秒提示继续直行
+    navSpeak('继续直行约' + Math.round(distToTurn) + '米', 'low');
+    NAV_STATE.lastNavAnnounce['silence'] = now;
+  }
+
+  // 偏离路线检测：超过50m持续3次则重新规划
+  if (distToTurn > 50) {
+    NAV_STATE.offRouteCount++;
+    if (NAV_STATE.offRouteCount >= 3) {
+      NAV_STATE.offRouteCount = 0;
+      navSpeak('您已偏离路线，正在重新规划', 'high');
+      startNavigation(NAV_STATE.destination.lat, NAV_STATE.destination.lng, NAV_STATE.destination.name);
+    }
+  } else {
+    NAV_STATE.offRouteCount = 0;
+  }
+}
+
+function quickNavigate() {
+  const dest = $('navDestInput').value.trim();
+  if (!dest) { navSpeak('请输入目的地', 'high'); return; }
+  toggleSettings();
+  geocodeAddress(dest).then(
+    result => startNavigation(result.lat, result.lng, result.address || dest),
+    err => navSpeak('地址查找失败：' + err.message, 'high')
+  );
+}
+
+// --- 语音优先级管理 ---
+function navSpeak(text, priority) {
+  const now = Date.now();
+  const sinceEmergency = now - NAV_STATE.lastEmergencyTime;
+  const sinceLastNav = now - NAV_STATE.lastNavSpeakTime;
+
+  if (priority === 'emergency') {
+    NAV_STATE.lastEmergencyTime = now;
+    cancelSpeech();
+    speak(text, 1.2);
+    return;
+  }
+
+  // 紧急语音后的冷静期
+  if (sinceEmergency < 3000) return;
+
+  if (priority === 'high') {
+    if (sinceLastNav > 2000) {
+      NAV_STATE.lastNavSpeakTime = now;
+      speak(text, 1.1);
+    }
+    return;
+  }
+
+  if (priority === 'medium') {
+    if (sinceLastNav > 3000 && sinceEmergency > 3000) {
+      NAV_STATE.lastNavSpeakTime = now;
+      speak(text, 1.1);
+    }
+    return;
+  }
+
+  if (priority === 'low') {
+    if (sinceLastNav > 5000 && sinceEmergency > 5000) {
+      NAV_STATE.lastNavSpeakTime = now;
+      speak(text, 1.0);
+    }
+    return;
+  }
+}
+
+// --- 高德 Key 测试 ---
+async function testAmapKey() {
+  const key = $('amapApiKey').value.trim();
+  if (!key) { $('amapKeyStatus').textContent = '请输入 Key'; return; }
+  $('amapKeyStatus').textContent = '测试中...';
+  try {
+    const resp = await fetch('https://restapi.amap.com/v3/geocode/regeo?key=' + key + '&location=116.397428,39.90923');
+    const data = await resp.json();
+    if (data.status === '1') {
+      $('amapKeyStatus').textContent = 'Key 有效';
+      $('amapKeyStatus').style.color = 'var(--green)';
+    } else {
+      $('amapKeyStatus').textContent = '无效: ' + (data.info || '未知错误');
+      $('amapKeyStatus').style.color = 'var(--red)';
+    }
+  } catch(e) {
+    $('amapKeyStatus').textContent = '网络错误';
+    $('amapKeyStatus').style.color = 'var(--red)';
+  }
+}
+
+// --- 设置持久化 ---
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('qlb_settings'));
+    if (saved) {
+      if (saved.amapKey) { AMAP_CONFIG.key = saved.amapKey; $('amapApiKey').value = saved.amapKey; }
+      if (saved.apiEndpoint) $('apiEndpoint').value = saved.apiEndpoint;
+      if (saved.apiKey) $('apiKey').value = saved.apiKey;
+      if (saved.apiModel) $('apiModel').value = saved.apiModel;
+      if (saved.speechRate) { $('speechRate').value = saved.speechRate; $('rateVal').textContent = saved.speechRate; }
+    }
+  } catch(e) {}
+}
+function saveSettings() {
+  toggleSettings();
+  AMAP_CONFIG.key = $('amapApiKey').value.trim();
+  try {
+    localStorage.setItem('qlb_settings', JSON.stringify({
+      amapKey: AMAP_CONFIG.key,
+      apiEndpoint: $('apiEndpoint').value,
+      apiKey: $('apiKey').value,
+      apiModel: $('apiModel').value,
+      speechRate: $('speechRate').value,
+    }));
+  } catch(e) {}
+  addChat('system', '设置已保存');
+  if (AMAP_CONFIG.key && !NAV_STATE.tracking) startGPSTracking();
+}
+
+// ==================== AI 对话 ====================
+function buildSystemPrompt() {
+  const d = STATE.robotData;
+  const hasObs = d.status === 'Obstacle';
+  const pos = NAV_STATE.currentPosition;
+  let ctx = '你是一个青鸾云步语音助手，帮助视障人士安全出行。\n当前环境数据：\n';
+  // GPS 位置
+  if (pos.lat !== 0) {
+    ctx += '- 当前定位: ' + pos.lat.toFixed(5) + ', ' + pos.lng.toFixed(5);
+    if (NAV_STATE.currentAddress) ctx += ' (' + NAV_STATE.currentAddress + ')';
+    ctx += '\n';
+  }
+  if (NAV_STATE.navigating) {
+    ctx += '- 导航中，目的地: ' + NAV_STATE.destination.name + '\n';
+  }
+  // 避障数据
+  if (hasObs) {
+    ctx += '- 障碍物距离: ' + Math.round(d.distance) + '厘米 (约' + (d.distance/100).toFixed(1) + '米)\n';
+    ctx += '- 障碍物方向: ' + d.direction_cn + '\n';
+    ctx += '- 安全等级: ' + d.level_cn + '\n';
+  } else {
+    ctx += '- 前方无障碍物，状态安全\n';
+  }
+  ctx += '- 紧急避障: ' + (d.emergency ? '是（正在' + (d.turn_dir==='left'?'左转':'右转') + '）' : '否') + '\n';
+  ctx += '\n重要：如果用户询问导航相关的问题（如\"去XX\"、\"带我去XX\"、\"附近XX\"），请在回复末尾附加一行 [[NAV:地点名称]]，例：[[NAV:天安门广场]]。系统会自动提取并开始导航。';
+  ctx += '\n要求：用简洁温暖的中文回答，直接给出有用信息。用户是视障人士，回答要具体、有方向感。回复控制在2-3句话。';
+  return ctx;
+}
+
+async function sendMessage(text) {
+  const input = $('chatInput');
+  const question = text || input.value.trim();
+  if (!question) return;
+  input.value = '';
+
+  addChat('user', question);
+
+  const apiKey = $('apiKey').value.trim();
+  if (!apiKey) { addChat('ai', '请先在设置中填入 AI API Key'); return; }
+
+  addChat('system', 'AI 思考中...');
+  scrollChat();
+
+  try {
+    const resp = await fetch($('apiEndpoint').value, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + apiKey,
+      },
+      body: JSON.stringify({
+        model: $('apiModel').value,
+        messages: [
+          { role: 'system', content: buildSystemPrompt() },
+          { role: 'user', content: question },
+        ],
+        max_tokens: 300,
+        temperature: 0.7,
+      }),
+    });
+
+    const data = await resp.json();
+    const msgs = $('chatArea').querySelectorAll('.chatMsg.system');
+    for (const m of msgs) { if (m.textContent.includes('思考')) m.remove(); }
+
+    if (data.choices && data.choices[0]) {
+      let reply = data.choices[0].message.content;
+      // 检测导航意图 [[NAV:地点]]
+      const navMatch = reply.match(/\[\[NAV:(.+?)\]\]/);
+      let displayReply = reply.replace(/\[\[NAV:.+?\]\]\s*/g, '').trim();
+      if (displayReply) {
+        addChat('ai', displayReply);
+        if (STATE.voiceEnabled) speak(displayReply, 1.2);
+      }
+      if (navMatch) {
+        const destName = navMatch[1].trim();
+        addChat('system', '开始导航: ' + destName);
+        if (!AMAP_CONFIG.key) {
+          addChat('system', '请先在设置中填入高德地图 API Key');
+          navSpeak('请先在设置中填入高德地图 API Key', 'high');
+        } else {
+          searchPOI(destName, NAV_STATE.currentPosition.lat, NAV_STATE.currentPosition.lng).then(
+            poi => startNavigation(poi.lat, poi.lng, poi.name),
+            () => geocodeAddress(destName).then(
+              result => startNavigation(result.lat, result.lng, result.address || destName),
+              err => { addChat('system', '未找到: ' + destName); navSpeak('未找到' + destName, 'high'); }
+            )
+          );
+        }
+      }
+    } else if (data.error) {
+      addChat('ai', 'API 错误: ' + data.error.message);
+    } else {
+      addChat('ai', 'AI 返回异常，请检查 API 设置');
+    }
+  } catch(err) {
+    const msgs = $('chatArea').querySelectorAll('.chatMsg.system');
+    for (const m of msgs) { if (m.textContent.includes('思考')) m.remove(); }
+    addChat('ai', '网络错误: ' + err.message);
+  }
+  scrollChat();
+}
+
+function addChat(role, text) {
+  const div = document.createElement('div');
+  div.className = 'chatMsg ' + role;
+  div.textContent = text;
+  $('chatArea').appendChild(div);
+  scrollChat();
+}
+
+function scrollChat() {
+  const area = $('chatArea');
+  setTimeout(() => { area.scrollTop = area.scrollHeight; }, 50);
+}
+
+// ==================== 设置 ====================
+function toggleSettings() {
+  $('settingsOverlay').classList.toggle('show');
+}
+
+function saveSettings() {
+  toggleSettings();
+  addChat('system', '设置已保存');
+}
+
+$('speechRate').addEventListener('input', function() {
+  $('rateVal').textContent = this.value;
+});
+
+$('chatInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
+});
+
+$('settingsOverlay').addEventListener('click', function(e) {
+  if (e.target === this) toggleSettings();
+});
+
+// ==================== 启动 ====================
+// 加载本地配置文件（gitignore 保护，不含敏感信息）
+async function loadLocalConfig() {
+  try {
+    const resp = await fetch('config.json');
+    if (resp.ok) {
+      const cfg = await resp.json();
+      if (cfg.deepseekKey) $('apiKey').value = cfg.deepseekKey;
+      if (cfg.amapKey) { $('amapApiKey').value = cfg.amapKey; AMAP_CONFIG.key = cfg.amapKey; }
+      addChat('system', '已加载本地配置');
+    }
+  } catch(e) { /* config.json 不存在，使用默认设置 */ }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await detectPlatform();
+  await loadLocalConfig();
+  loadSettings();
+  if (!AMAP_CONFIG.key) AMAP_CONFIG.key = $('amapApiKey').value.trim();
+  if (AMAP_CONFIG.key) startGPSTracking();
+  connectBLE();
+  $('statusText').textContent = '就绪';
+  addChat('system', '青鸾云步就绪，BLE / GPS / AI 对话 / 导航已启动');
+  updateDisplay();
+  setTimeout(() => speak('青鸾云步，您的导盲伙伴', 1.0), 1500);
+});
+</script>
+<script src="cordova.js"></script>
+</body>
+</html>
