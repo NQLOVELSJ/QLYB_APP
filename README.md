@@ -27,7 +27,7 @@
 ### 1. 克隆项目
 
 ```bash
-git clone https://github.com/YOUR_USER/qingluan-cloud-step.git
+git clone https://github.com/NQLOVELSJ/QLYB_APP.git
 cd qingluan-cloud-step
 ```
 
