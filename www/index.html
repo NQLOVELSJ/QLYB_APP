@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: https://ssl.gstatic.com blob:; connect-src https://api.deepseek.com https://*.deepseek.com https://api.openai.com https://restapi.amap.com; media-src *;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: https://ssl.gstatic.com blob:; connect-src 'self' https://api.deepseek.com https://*.deepseek.com https://api.openai.com https://restapi.amap.com; media-src *;">
 <meta name="format-detection" content="telephone=no">
 <meta name="color-scheme" content="dark">
 <title>青鸾云步</title>
@@ -704,14 +704,14 @@ function startPolling(deviceId) {
 
     let completed = false;
 
-    // 自定义超时：3秒内读操作必须完成，否则重试
+    // 读超时：1.5秒未完成则重试
     readTimeout = setTimeout(() => {
       if (!completed) {
         console.log('[BLE] Read timeout, retrying...');
         completed = true;
-        pollingTimer = setTimeout(poll, 500);
+        pollingTimer = setTimeout(poll, 200);
       }
-    }, 3000);
+    }, 1500);
 
     ble.read(deviceId, BLE_SERVICE_UUID, BLE_CHAR_UUID,
       data => {
@@ -754,7 +754,7 @@ function startPolling(deviceId) {
         } catch(ex) {
           console.error('[BLE] Read parse error:', ex.message);
         }
-        pollingTimer = setTimeout(poll, 1000);
+        pollingTimer = setTimeout(poll, 200);
       },
       err => {
         if (completed) return;
@@ -823,17 +823,16 @@ function checkAnnounce() {
   const d = STATE.robotData;
   const hasObs = d.status === 'Obstacle';
   const now = Date.now();
+  // 检测障碍物状态变化（新增/消失），立即播报不等待间隔
+  const justAppeared = hasObs && !STATE.lastObstacle;
 
-  // 转弯时立即触发蜂鸣（不等待间隔）
+  // 转弯时立即触发蜂鸣
   if (d.emergency && d.turning) {
     if (!lastTurning) {
-      // 刚检测到转弯 → 立刻蜂鸣
-      const dirCN = d.turn_dir === 'left' ? '左转' : '右转';
       NAV_STATE.lastEmergencyTime = Date.now();
       playBeepPattern(1200, 1200, 60, 40, 4);
-      setTimeout(() => speak('危险！紧急避障，准备' + dirCN, 1.3), 200);
-    } else if (now - STATE.lastAnnounceTime > 2000) {
-      // 持续转弯中，每2秒重复提醒
+      setTimeout(() => speak('危险，紧急避障', 1.3), 200);
+    } else if (now - STATE.lastAnnounceTime > 1500) {
       STATE.lastAnnounceTime = now;
       playBeepPattern(1000, 1000, 70, 50, 2);
     }
@@ -845,7 +844,7 @@ function checkAnnounce() {
   lastTurning = false;
 
   if (!hasObs) {
-    if (STATE.lastObstacle && !STATE.safeAnnounced && now - STATE.lastAnnounceTime > 2500) {
+    if (STATE.lastObstacle && !STATE.safeAnnounced && now - STATE.lastAnnounceTime > 1500) {
       STATE.lastAnnounceTime = now;
       STATE.safeAnnounced = true;
       playBeep(440, 150, 0);
@@ -860,13 +859,14 @@ function checkAnnounce() {
 
   let interval;
   switch(d.level) {
-    case 'danger':  interval = 1500; break;
-    case 'warning': interval = 2500; break;
-    case 'caution': interval = 4000; break;
-    default:        interval = 5000; break;
+    case 'danger':  interval = 1000; break;
+    case 'warning': interval = 1500; break;
+    case 'caution': interval = 2000; break;
+    default:        interval = 3000; break;
   }
 
-  if (now - STATE.lastAnnounceTime < interval) return;
+  // 新增障碍物立即播报，后续按间隔节流
+  if (!justAppeared && now - STATE.lastAnnounceTime < interval) return;
   STATE.lastAnnounceTime = now;
   speakAlert();
 }
@@ -1222,9 +1222,10 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('qlb_settings'));
     if (saved) {
-      if (saved.amapKey) { AMAP_CONFIG.key = saved.amapKey; $('amapApiKey').value = saved.amapKey; }
-      if (saved.apiEndpoint) $('apiEndpoint').value = saved.apiEndpoint;
-      if (saved.apiKey) $('apiKey').value = saved.apiKey;
+      // 只有 config.json 未提供时才从 localStorage 恢复，避免旧空值覆盖新配置
+      if (saved.amapKey && !AMAP_CONFIG.key) { AMAP_CONFIG.key = saved.amapKey; $('amapApiKey').value = saved.amapKey; }
+      if (saved.apiEndpoint && !$('apiEndpoint').value) $('apiEndpoint').value = saved.apiEndpoint;
+      if (saved.apiKey && !$('apiKey').value) $('apiKey').value = saved.apiKey;
       if (saved.apiModel) $('apiModel').value = saved.apiModel;
       if (saved.speechRate) { $('speechRate').value = saved.speechRate; $('rateVal').textContent = saved.speechRate; }
     }
@@ -1269,7 +1270,7 @@ function buildSystemPrompt() {
   } else {
     ctx += '- 前方无障碍物，状态安全\n';
   }
-  ctx += '- 紧急避障: ' + (d.emergency ? '是（正在' + (d.turn_dir==='left'?'左转':'右转') + '）' : '否') + '\n';
+  ctx += '- 紧急避障: ' + (d.emergency ? '是（正在原地转向避障）' : '否') + '\n';
   ctx += '\n重要：如果用户询问导航相关的问题（如\"去XX\"、\"带我去XX\"、\"附近XX\"），请在回复末尾附加一行 [[NAV:地点名称]]，例：[[NAV:天安门广场]]。系统会自动提取并开始导航。';
   ctx += '\n要求：用简洁温暖的中文回答，直接给出有用信息。用户是视障人士，回答要具体、有方向感。回复控制在2-3句话。';
   return ctx;
